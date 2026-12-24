@@ -39,12 +39,16 @@
       <label class="btn" for="gal">בחירת תמונה</label>
       <input id="gal" type="file" accept="image/*">
     </div>
-    <div id="kinds" class="chips" role="group" aria-label="סוג המוצר"></div>
-    <div id="fins" class="chips" role="group" aria-label="ציפוי"></div>
   </section>
   <section id="out" aria-live="polite">
+    <ol id="steps" hidden></ol>
     <article id="hit" hidden></article>
     <p id="check" hidden></p>
+    <div id="fix" hidden>
+      <h2>זוהה לא נכון? תקנו כאן</h2>
+      <div id="kinds" class="chips" role="group" aria-label="סוג המוצר"></div>
+      <div id="fins" class="chips" role="group" aria-label="ציפוי"></div>
+    </div>
     <div id="more" hidden><h2>לא זה? בחרו מהדומים</h2><div id="grid"></div></div>
     <form id="find"><label for="q">חיפוש לפי שם או SKU</label><input id="q" type="search" autocomplete="off" placeholder="לדוגמה EI61040G1"></form>
     <p id="note"></p>

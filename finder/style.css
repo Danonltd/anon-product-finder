@@ -41,3 +41,10 @@ input[type=file]:focus-visible+*,.btn:focus-visible,button:focus-visible,input:f
 #note{color:var(--soft);font-size:15px}
 @media(max-width:859px){#stage canvas{max-height:42vh}}
 #gate{max-width:420px;margin:32px auto;padding:0 16px;display:grid;gap:12px}#gate label{font-weight:700;font-size:20px}#pass{min-height:54px;padding:0 14px;font:20px Assistant,Arial,sans-serif;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:inherit}#wrong{margin:0;min-height:1.5em}
+#steps{list-style:none;margin:0 0 18px;padding:0;scroll-margin-top:10px}
+#steps li{display:flex;gap:10px;align-items:center;min-height:38px;border-bottom:1px solid var(--line);color:var(--soft)}
+#steps li::before{content:"";flex:none;width:18px;height:18px;border:2px solid var(--line);border-radius:50%}
+#steps .done::before{content:"✓";display:grid;place-items:center;border-color:var(--gold);background:var(--gold);color:#1d1512;font:700 13px Arial}
+#steps .now::before{border-color:var(--gold);border-top-color:transparent;animation:turn .8s linear infinite}
+#steps b{margin-inline-start:auto;color:var(--ink)}#steps b.low{font-weight:400;color:light-dark(#a33a12,#ffab85)}
+@keyframes turn{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){#steps .now::before{animation:none}}

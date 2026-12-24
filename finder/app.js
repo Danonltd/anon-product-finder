@@ -1,8 +1,7 @@
 import { makeKey, open, json } from './data.js';
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-const NOT_JEWELLERY = 'אחר';
-let key, cat, meta, photo, focus, area, kind = '', finish = '', scores, job = 0, ranked = [], picked = false;
+let key, cat, meta, photo, focus, kind = '', finish = '', traits, scores, job = 0, ranked = [], nearest = [], round = 0;
 
 // ---------- catalogue ----------
 // product: {id, t: name, k: type, v: [[sku, variant name]], }   image row: [product index, [variant indexes shown in it]]
@@ -27,10 +26,32 @@ function pic(i) {
 
 function chips(id, items, set) {
   $(id).replaceChildren(...items.map(([label, value]) => {
-    const b = el('button', '', label); b.type = 'button'; b.ariaPressed = value === '';
-    b.onclick = () => { set(value); for (const x of $(id).children) x.ariaPressed = x === b; if (scores) { rank(); } };
+    const b = el('button', '', label); b.type = 'button'; b.dataset.v = value;
+    b.onclick = () => { set(value); press(id, value); if (scores) rank(); };
     return b;
   }));
+}
+const press = (id, value) => { for (const b of $(id).children) b.ariaPressed = b.dataset.v === String(value); };
+
+// ---------- the steps shown while a photo is being identified ----------
+const STEPS = { item: 'איתור הפריט בתמונה', kind: 'סוג', finish: 'ציפוי', stone: 'אבנים', match: 'השוואה לקטלוג' };
+function steps(state) { // state: step -> text once it is done
+  let next = true;
+  $('steps').replaceChildren(...Object.entries(STEPS).map(([k, label]) => {
+    const li = el('li', k in state ? 'done' : next ? 'now' : '');
+    if (!(k in state)) next = false;
+    li.append(el('span', '', label), el('b', state[k]?.unsure ? 'low' : '', state[k]?.text ?? ''));
+    return li;
+  }));
+  $('steps').hidden = false;
+}
+let state = {};
+// A trait is stated only when the reading is certain enough; otherwise the likely options are named and nothing is filtered.
+function read(name, names) {
+  const p = traits[name], order = p.map((_, i) => i).sort((a, b) => p[b] - p[a]);
+  if (p[order[0]] >= meta.certain[name]) return { i: order[0], text: names[order[0]] };
+  const near = order.filter((i, n) => n < 2 && p[i] > .12);
+  return { unsure: true, text: `לא ודאי${near.length > 1 ? `, ${near.map(i => names[i]).join(' או ')}` : `, אולי ${names[order[0]]}`}` };
 }
 const worker = new Worker('worker.js', { type: 'module' });
 worker.onmessage = ({ data: m }) => {
@@ -41,11 +62,24 @@ worker.onmessage = ({ data: m }) => {
     $('status').textContent = `מכין את הזיהוי במכשיר הזה, ${Math.round(pc)}%. בפעם הראשונה זה לוקח יותר זמן.`;
   } else if (m.type === 'ready') { $('bar').hidden = true; idle(); }
   else if (m.type === 'error') { $('bar').hidden = true; $('status').textContent = 'טעינת הזיהוי נכשלה. רעננו את הדף ונסו שוב.'; }
-  else if (m.type === 'scores' && m.id === job) {
-    scores = m.scores; idle(); rank();
-    if (innerWidth < 860) $('hit').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  else if (m.id !== job) return;
+  else if (m.type === 'item') { state.item = { text: 'נמצא' }; ring(m.box); steps(state); }
+  else if (m.type === 'traits') {
+    traits = m;
+    state.kind = read('kind', meta.kinds); state.finish = read('finish', meta.finishes); state.stone = read('stone', meta.stones);
+    kind = state.kind.i ?? ''; finish = state.finish.i ?? '';
+    steps(state);
+  } else if (m.type === 'scores') {
+    scores = m.scores; rank();
+  } else if (m.type === 'close') {
+    if (m.turn !== round) return;
+    const first = !state.match;
+    state.match = { text: `${cat.p.length.toLocaleString('he')} מוצרים` }; steps(state);
+    press('kinds', kind); press('fins', finish); $('fix').hidden = false;
+    idle(); settle(m.close);
+    if (first && innerWidth < 860) $('steps').scrollIntoView({ block: 'start', behavior: 'smooth' });
   }
-  else if (m.type === 'failed' && m.id === job) $('status').textContent = 'הזיהוי נכשל. נסו לצלם שוב.';
+  else if (m.type === 'failed') $('status').textContent = 'הזיהוי נכשל. נסו לצלם שוב.';
 };
 const idle = () => { if (cat) $('status').textContent = `${cat.p.length.toLocaleString('he')} מוצרים בקטלוג, מעודכן ל-${meta.date}`; };
 
@@ -80,8 +114,10 @@ const loaded = (async () => {
   });
 })().then(([m, c]) => {
   meta = m; cat = c;
-  chips('kinds', [['כל הסוגים', ''], ...m.kinds.map(k => [k, k])], v => kind = v);
-  chips('fins', [['כל הציפויים', ''], ...m.finishes], v => finish = v);
+  let file = -1, at = 0;
+  cat.at = c.im.map(([p, , count]) => { const f = Math.floor(p / m.perSheet); if (f !== file) { file = f; at = 0; } at += count; return at - count; });
+  chips('kinds', [['כל הסוגים', ''], ...m.kinds.map((k, i) => [k, i])], v => kind = v);
+  chips('fins', [['כל הציפויים', ''], ...m.finishes.map((k, i) => [k, i])], v => finish = v);
   $('note').textContent = `הכלי מזהה רק מוצרים שיש להם תמונה ב-Shopify. ${m.noImage} מוצרים פעילים בלי תמונה לא נכללים.`;
 });
 
@@ -96,7 +132,7 @@ function show(src) {
   const c = $('photo');
   c.width = Math.round(w * k); c.height = Math.round(h * k);
   c.getContext('2d', { willReadFrequently: true }).drawImage(src, 0, 0, c.width, c.height);
-  photo = c; focus = null;
+  photo = c; focus = null; kind = finish = '';
   c.hidden = false; $('stage').classList.remove('empty'); $('ring').hidden = true;
   $('hint').textContent = 'אם יש עוד דברים בתמונה, הקישו על הפריט כדי להתמקד בו.';
   search();
@@ -106,30 +142,11 @@ addEventListener('paste', e => take([...e.clipboardData.files].find(f => f.type.
 $('stage').ondragover = e => e.preventDefault();
 $('stage').ondrop = e => { e.preventDefault(); take(e.dataTransfer.files[0]); };
 
-function crop(cx, cy, side, size, bg = '#fff') {
-  const c = new OffscreenCanvas(size, size), g = c.getContext('2d', { willReadFrequently: true });
-  g.fillStyle = bg; g.fillRect(0, 0, size, size); g.imageSmoothingQuality = 'high';
-  // draw the whole photo scaled: Safari drops a source rectangle that leaves the picture
-  const k = size / side;
-  g.drawImage(photo, size / 2 - cx * k, size / 2 - cy * k, photo.width * k, photo.height * k);
-  return c;
-}
-// Finds the item on a plain background: pixels that differ from the median edge colour. null when the background is busy.
-function itemBox() {
-  const w = photo.width, h = photo.height, k = 96 / Math.max(w, h), W = Math.max(8, Math.round(w * k)), H = Math.max(8, Math.round(h * k));
-  const c = new OffscreenCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true });
-  g.imageSmoothingQuality = 'high'; g.drawImage(photo, 0, 0, W, H);
-  const d = g.getImageData(0, 0, W, H).data, edge = [], at = (x, y) => (y * W + x) * 4;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x < 3 || y < 3 || x >= W - 3 || y >= H - 3) edge.push(at(x, y));
-  const bg = [0, 1, 2].map(ch => edge.map(i => d[i + ch]).sort((a, b) => a - b)[edge.length >> 1]);
-  const diff = i => Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2]));
-  const spread = edge.reduce((s, i) => s + diff(i), 0) / edge.length, cut = Math.max(14, 3 * spread), xs = [], ys = [];
-  if (spread > 22) return null;
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (diff(at(x, y)) > cut) { xs.push(x); ys.push(y); }
-  if (xs.length < W * H * .002 || xs.length > W * H * .7) return null;
-  xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
-  const q = (a, p) => a[Math.min(a.length - 1, Math.round(a.length * p))], x0 = q(xs, .01), x1 = q(xs, .99), y0 = q(ys, .01), y1 = q(ys, .99);
-  return { x: (x0 + x1) / 2 / k, y: (y0 + y1) / 2 / k, side: Math.min((Math.max(x1 - x0, y1 - y0) * 1.25 + 4) / k, Math.max(w, h)), bg: `rgb(${bg})` };
+function ring({ x, y, side }) { // frame around the item, in the size the photo is shown
+  const r = $('photo').getBoundingClientRect(), s = $('stage').getBoundingClientRect(), k = Math.min(r.width / photo.width, r.height / photo.height);
+  const left = r.left - s.left + (r.width - photo.width * k) / 2, top = r.top - s.top + (r.height - photo.height * k) / 2;
+  Object.assign($('ring').style, { width: side * k + 'px', height: side * k + 'px', left: left + (x - side / 2) * k + 'px', top: top + (y - side / 2) * k + 'px' });
+  $('ring').hidden = false;
 }
 $('photo').onclick = e => {
   const r = e.target.getBoundingClientRect(), k = Math.min(r.width / photo.width, r.height / photo.height);
@@ -137,10 +154,7 @@ $('photo').onclick = e => {
   const x = (e.clientX - r.left - ox) / k, y = (e.clientY - r.top - oy) / k;
   if (x < 0 || y < 0 || x > photo.width || y > photo.height) return;
   const side = Math.min(photo.width, photo.height) * .5;
-  focus = { x, y, side };
-  const s = $('stage').getBoundingClientRect(), ring = $('ring');
-  Object.assign(ring.style, { width: side * k + 'px', height: side * k + 'px', left: e.clientX - s.left - side * k / 2 + 'px', top: e.clientY - s.top - side * k / 2 + 'px' });
-  ring.hidden = false;
+  focus = { x, y, side }; ring(focus);
   search();
 };
 addEventListener('resize', () => { $('ring').hidden = true; });
@@ -155,26 +169,40 @@ if (matchMedia('(pointer:fine)').matches) {
 // ---------- matching ----------
 async function search() {
   await loaded;
-  const s = meta.size, w = photo.width, h = photo.height, m = Math.min(w, h), M = Math.max(w, h);
-  area = focus || itemBox() || { x: w / 2, y: h / 2, side: M };
-  const boxes = focus ? [[focus.x, focus.y, focus.side], [focus.x, focus.y, focus.side * .6]]
-    : area.bg ? [[area.x, area.y, area.side, area.bg], [w / 2, h / 2, m]]
-    : [[w / 2, h / 2, M], [w / 2, h / 2, m], [w / 2, h / 2, m * .6]];
-  const crops = boxes.map(([x, y, d, bg]) => crop(x, y, d, s, bg).getContext('2d').getImageData(0, 0, s, s).data);
-  scores = null; $('status').textContent = 'מחפש בקטלוג…';
-  worker.postMessage({ id: ++job, crops });
+  const id = ++job;
+  scores = traits = null; state = {}; steps(state);
+  $('fix').hidden = $('hit').hidden = $('more').hidden = $('check').hidden = true;
+  $('status').textContent = 'מזהה את הפריט…';
+  const image = await createImageBitmap(photo);
+  if (id === job) worker.postMessage({ id, photo: image, focus }, [image]);
 }
+// Two rounds: the whole picture picks the nearest candidates, then their details are compared one by one.
 function rank() {
-  const best = new Map();
+  const turn = ++round, rows = [], lean = (p, i, weight) => weight * Math.max(-4, Math.log(p[i] + 1e-9));
   for (let i = 0; i < cat.im.length; i++) {
-    const p = cat.im[i][0], k = cat.p[p].k || NOT_JEWELLERY;
-    if (kind && k !== kind || finish && !cat.p[p].t.includes(finish)) continue;
-    const s = scores[i], b = best.get(p);
-    if (!b || s > b.s) best.set(p, { p, s, v: cat.im[i][1] });
+    const n = cat.im[i][0], p = cat.p[n], k = meta.kinds.indexOf(p.k);
+    if (kind !== '' && k !== kind || finish !== '' && p.f.length && !p.f.includes(finish)) continue;
+    let s = scores[i];
+    if (kind === '') s += lean(traits.kind, k, meta.lean.kind);
+    if (finish === '' && p.f.length) s += Math.max(...p.f.map(f => lean(traits.finish, f, meta.lean.finish)));
+    rows.push([i, s]);
   }
+  rows.sort((a, b) => b[1] - a[1]);
+  nearest = rows.slice(0, 200);
+  const ask = nearest.slice(0, meta.near).filter(([i]) => cat.im[i][2]).map(([i]) => [i, Math.floor(cat.im[i][0] / meta.perSheet), cat.at[i], cat.im[i][2]]);
+  worker.postMessage({ id: job, turn, rows: ask });
+}
+function settle(close) {
+  const near = new Map(close), usual = close.reduce((a, c) => a + c[1], 0) / (close.length || 1), best = new Map(), first = list => list.reduce((a, b) => b[1] > a[1] ? b : a, [-1, -9])[0];
+  nearest.forEach(([i, s], n) => {
+    s += n < meta.near ? meta.detail * (near.get(i) ?? usual) : -3;
+    const p = cat.im[i][0], b = best.get(p);
+    if (!b || s > b.s) best.set(p, { p, s, v: cat.im[i][1] });
+  });
   ranked = [...best.values()].sort((a, b) => b.s - a.s).slice(0, 24);
-  picked = false; $('check').hidden = true;
-  render(ranked[0], ranked[0]?.s >= meta.sure ? 'sure' : 'maybe');
+  const [a, b] = ranked, same = a && cat.im[first(nearest)]?.[0] === a.p && cat.im[first(close)]?.[0] === a.p;
+  $('check').hidden = true;
+  render(a, same && a.s - (b?.s ?? -1) >= meta.sure ? 'sure' : 'maybe');
 }
 const SIZE = /^(x*s(mall|ml)?\d?|m(edium)?|x*l(arge)?|one size|[\d.,]+ ?(cm|mm|ס"מ|מ"מ)?)$/i;
 const LEVEL = { sure: 'כנראה זה המוצר', maybe: 'לא בטוח, השוו לתמונה', chosen: 'נבחר ידנית' };
@@ -206,7 +234,7 @@ function render(hit, level) {
   $('grid').replaceChildren(...rest.map(r => {
     const b = el('button'); b.type = 'button';
     b.append(pic(r.p), el('span', '', cat.p[r.p].t), el('small', '', cat.p[r.p].v[(r.v?.[0]) ?? 0]?.[0] || ''));
-    b.onclick = () => { picked = true; $('check').hidden = true; render(r, 'chosen'); box.scrollIntoView({ block: 'start' }); };
+    b.onclick = () => { $('check').hidden = true; render(r, 'chosen'); box.scrollIntoView({ block: 'start' }); };
     return b;
   }));
   $('more').hidden = !rest.length;
@@ -223,5 +251,5 @@ $('q').oninput = async e => {
     if (v >= 0 || p.t.toLowerCase().includes(q)) hits.push({ p: i, v: v >= 0 ? [v] : null });
   }
   if (!hits.length) { $('note').textContent = 'לא נמצא מוצר עם תמונה שמתאים לחיפוש.'; return; }
-  job++; ranked = hits; picked = true; $('check').hidden = true; render(hits[0], 'chosen');
+  job++; ranked = hits; scores = null; $('steps').hidden = $('fix').hidden = true; $('check').hidden = true; render(hits[0], 'chosen');
 };
