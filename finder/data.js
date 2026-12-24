@@ -8,7 +8,7 @@ export async function makeKey(password) {
   return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: lock.iterations }, raw, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
 }
 export async function read(name, onBytes) {
-  const r = await fetch(new URL(name, import.meta.url));
+  const r = await fetch(new URL(name, import.meta.url), { cache: 'no-cache' });
   if (!r.ok) throw new Error(name + ' ' + r.status);
   const reader = r.body.getReader(), parts = [];
   let n = 0;
