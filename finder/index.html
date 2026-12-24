@@ -12,6 +12,7 @@
 </head>
 <body>
 <header>
+  <img src="logo.png" alt="DANON" width="560" height="119">
   <h1>זיהוי מוצר מצילום</h1>
   <p id="status" role="status">טוען את הקטלוג…</p>
   <div id="bar" hidden><i></i></div>
@@ -29,7 +30,7 @@
       <div id="ring" hidden></div>
       <svg id="art" viewBox="0 0 320 240" aria-hidden="true">
         <path d="M70 20C80 130 120 165 160 168S240 130 250 20" fill="none" stroke="var(--gold)" stroke-width="5" stroke-dasharray="1 8" stroke-linecap="round"/>
-        <path d="M160 168l26 24-26 34-26-34z" fill="var(--gold)"/><path d="M160 168l10 24-10 34-10-34z" fill="var(--glint)"/><path d="M134 192h52" stroke="var(--field)" stroke-width="2"/>
+        <path d="M160 168l26 24-26 34-26-34z" fill="var(--gold)"/><path d="M160 168l10 24-10 34-10-34z" fill="var(--glint)"/><path d="M134 192h52" stroke="var(--stage)" stroke-width="2"/>
       </svg>
     </div>
     <p id="hint">צלמו פריט אחד מקרוב, על רקע חלק ובאור טוב.</p>
@@ -49,7 +50,8 @@
       <div id="kinds" class="chips" role="group" aria-label="סוג המוצר"></div>
       <div id="fins" class="chips" role="group" aria-label="ציפוי"></div>
     </div>
-    <div id="more" hidden><h2>לא זה? בחרו מהדומים</h2><div id="grid"></div></div>
+    <section id="family" hidden><h2 id="famname"></h2><div id="fam"></div></section>
+    <div id="more" hidden><h2>לא זה? בחרו מהדומים</h2><div id="grid" class="grid"></div></div>
     <form id="find"><label for="q">חיפוש לפי שם או SKU</label><input id="q" type="search" autocomplete="off" placeholder="לדוגמה EI61040G1"></form>
     <p id="note"></p>
   </section>

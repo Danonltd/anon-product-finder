@@ -75,6 +75,25 @@ function tighten({ w, box }) { // square around the item cells; small stray patc
 }
 
 // ---------- description of the item ----------
+function closeups({ w, box }) { // the two squares along the item that hold most of it
+  const g = Float32Array.from(w), out = [], at = (x, y) => x < 0 || y < 0 || x >= G || y >= G ? 0 : g[y * G + x];
+  for (let n = 0; n < 2; n++) {
+    let best = -1, bx = 0, by = 0;
+    for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+      let s = 0, c = 0;
+      for (let b = -3; b < 4; b++) for (let a = -3; a < 4; a++) { const v = at(x + a, y + b); s += v; c += v * Math.exp(-(a * a + b * b) / 4.5); }
+      s += c / 14.14 * .01;
+      if (s > best) { best = s; bx = x; by = y; }
+    }
+    if (best < .6 && out.length) { out.push(out[0]); break; }
+    let s = 1e-6, cx = 0, cy = 0;
+    for (let y = Math.max(0, by - 3); y < Math.min(G, by + 4); y++) for (let x = Math.max(0, bx - 3); x < Math.min(G, bx + 4); x++) { const i = y * G + x; s += g[i]; cx += x * g[i]; cy += y * g[i]; g[i] = 0; }
+    const c = box.side / G;
+    out.push({ x: box.x - box.side / 2 + (cx / s + .5) * c, y: box.y - box.side / 2 + (cy / s + .5) * c, side: box.side * .45 });
+  }
+  return out;
+}
+const mean2 = ([a, b]) => a.map((v, i) => (v + b[i]) / 2);
 function pool({ t, w }) { // whole-picture vector, mean and spread of the item's cells
   const total = w.reduce((a, b) => a + b + 1e-3, 0), m = new Float32Array(D), v = new Float32Array(D);
   for (let i = 0; i < G * G; i++) for (let d = 0, q = (w[i] + 1e-3) / total, o = (i + 1) * D; d < D; d++) m[d] += q * t[o + d];
@@ -108,13 +127,12 @@ function colour({ px, w }) { // hue and saturation histogram, metal tones and su
 }
 
 // ---------- close comparison ----------
-const DIM = 96;
 function details({ t, w }) {
   const order = [...w.keys()].sort((a, b) => w[b] - w[a]), on = order.filter(i => w[i] > .4), pick = on.length > 3 ? on.slice(0, 96) : order.slice(0, 4);
   return pick.map(i => unit(times(Float32Array.from(net.tok_mu.w, (m, d) => t[(i + 1) * D + d] - m), 'tok')));
 }
 function closeness(at, count, all) { // mean best match of every cell, both ways
-  const other = new Float32Array(count).fill(-1); let sum = 0;
+  const DIM = meta.detailDim, other = new Float32Array(count).fill(-1); let sum = 0;
   for (const q of cells) {
     let best = -1;
     for (let j = 0; j < count; j++) { let s = 0; for (let k = 0, o = at + j * DIM; k < DIM; k++) s += q[k] * all[o + k]; s /= 127; if (s > best) best = s; if (s > other[j]) other[j] = s; }
@@ -125,7 +143,7 @@ function closeness(at, count, all) { // mean best match of every cell, both ways
 async function compare(rows) { // rows: [row number, file, start, count]
   return Promise.all(rows.map(async ([row, file, start, count]) => {
     if (!shards.has(file)) { const got = open(`t/${file}.bin`, key).then(b => new Int8Array(b.buffer)); got.catch(() => shards.delete(file)); shards.set(file, got); }
-    return [row, closeness(start * DIM, count, await shards.get(file))];
+    return [row, closeness(start * meta.detailDim, count, await shards.get(file))];
   }));
 }
 
@@ -141,13 +159,15 @@ onmessage = async e => {
     const closer = tighten(v);
     if (closer.side < v.box.side * .72) v = await look(photo, closer);
     say('item', { box: v.box });
-    const x = Float32Array.from([...scaled(Float32Array.from(pool(v)), 'f0', 'f1'), ...scaled(Float32Array.from(colour(v)), 'c0', 'c1', 5)]);
+    const near = [];
+    for (const box of closeups(v)) near.push(await look(photo, box));
+    const x = scaled(Float32Array.from([...pool(v), ...mean2(near.map(pool)), ...colour(v), ...mean2(near.map(colour))]), 'x0', 'x1', 6);
     const h = gelu(times(x, 'H', 'h')), traits = { kind: softmax(times(h, 'K', 'k')), finish: softmax(times(h, 'M', 'm')), stone: softmax(times(h, 'S', 's')) };
     say('traits', traits);
     const a = times(x, 'Aq'), b = times(gelu(times(x, 'Bq', 'bq')), 'Cq'), q = unit(a.map((v, i) => v + b[i]));
     const n = vecs.length / q.length, scores = new Float32Array(n);
     for (let i = 0, o = 0; i < n; i++) { let s = 0; for (let k = 0; k < q.length; k++) s += q[k] * vecs[o++]; scores[i] = s / meta.scale; }
-    cells = details(v);
+    cells = near.flatMap(details);
     say('scores', { scores });
   } catch (err) { say('failed', { message: String(err) }); }
 };

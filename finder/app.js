@@ -171,7 +171,7 @@ async function search() {
   await loaded;
   const id = ++job;
   scores = traits = null; state = {}; steps(state);
-  $('fix').hidden = $('hit').hidden = $('more').hidden = $('check').hidden = true;
+  $('fix').hidden = $('hit').hidden = $('family').hidden = $('more').hidden = $('check').hidden = true;
   $('status').textContent = 'מזהה את הפריט…';
   const image = await createImageBitmap(photo);
   if (id === job) worker.postMessage({ id, photo: image, focus }, [image]);
@@ -207,7 +207,7 @@ function settle(close) {
 const SIZE = /^(x*s(mall|ml)?\d?|m(edium)?|x*l(arge)?|one size|[\d.,]+ ?(cm|mm|ס"מ|מ"מ)?)$/i;
 const LEVEL = { sure: 'כנראה זה המוצר', maybe: 'לא בטוח, השוו לתמונה', chosen: 'נבחר ידנית' };
 function render(hit, level) {
-  if (!hit) { $('hit').hidden = $('more').hidden = true; $('check').hidden = false; $('check').textContent = 'אין מוצרים בסינון הזה.'; return; }
+  if (!hit) { $('hit').hidden = $('more').hidden = $('family').hidden = true; $('check').hidden = false; $('check').textContent = 'אין מוצרים בסינון הזה.'; return; }
   const p = cat.p[hit.p], box = $('hit'), txt = el('div', 'txt');
   txt.append(el('div', 'lvl' + (level === 'maybe' ? ' low' : ''), LEVEL[level]), el('h2', '', p.t));
   // a picture hangs on one size only, so mark every size of the same colour
@@ -227,17 +227,45 @@ function render(hit, level) {
     }
     txt.append(row);
   }
-  const a = el('a', '', 'פתיחת כרטיס הפריט ב-Shopify'); a.href = `https://admin.shopify.com/store/danon-home/products/${p.id}`; a.target = '_blank'; a.rel = 'noopener';
+  const a = el('a', '', 'פתיחת כרטיס הפריט ב-Shopify'); a.href = admin(p.id); a.target = '_blank'; a.rel = 'noopener';
   txt.append(a);
+  // the same design with other stones or finish: a photo often cannot settle it, so the choice is one tap
+  const kin = p.n && level !== 'chosen' ? cat.p.map((_, i) => i).filter(i => i !== hit.p && cat.p[i].n === p.n && cat.p[i].k === p.k).sort((a, b) => alike(b, p) - alike(a, p)).slice(0, 4) : [];
+  if (kin.length) { const g = el('div', 'grid kin'); g.append(...kin.map(i => card(i, null))); txt.append(el('h3', '', 'אותו דגם בצבע אחר? הקישו לבחירה'), g); }
   box.replaceChildren(pic(hit.p), txt); box.hidden = false;
   const rest = ranked.filter(r => r.p !== hit.p).slice(0, 12);
-  $('grid').replaceChildren(...rest.map(r => {
-    const b = el('button'); b.type = 'button';
-    b.append(pic(r.p), el('span', '', cat.p[r.p].t), el('small', '', cat.p[r.p].v[(r.v?.[0]) ?? 0]?.[0] || ''));
-    b.onclick = () => { $('check').hidden = true; render(r, 'chosen'); box.scrollIntoView({ block: 'start' }); };
-    return b;
-  }));
+  $('grid').replaceChildren(...rest.map(r => card(r.p, r.v)));
   $('more').hidden = !rest.length;
+  family(hit.p);
+}
+// Every product that carries the same English name, in all types, finishes and colours, also those without a picture.
+function family(i) {
+  const name = cat.p[i].n, same = name ? cat.p.map((p, k) => k).filter(k => cat.p[k].n === name) : [], plain = name ? cat.x.filter(x => x[3] === name) : [];
+  $('family').hidden = same.length + plain.length < 2;
+  if ($('family').hidden) return;
+  $('famname').replaceChildren('משפחת ', el('bdi', '', cat.names[name]), el('small', '', `${same.length + plain.length} מוצרים`));
+  $('fam').replaceChildren(...[...meta.kinds].sort((a, b) => (b === cat.p[i].k) - (a === cat.p[i].k)).flatMap(kindName => {
+    const own = same.filter(k => cat.p[k].k === kindName), bare = plain.filter(x => x[4] === kindName);
+    if (!own.length && !bare.length) return [];
+    const grid = el('div', 'grid');
+    grid.append(...own.map(k => {
+      const b = card(k, null); b.type = 'button';
+      if (k === i) { b.className = 'on'; b.ariaCurrent = 'true'; }
+      return b;
+    }), ...bare.map(([t, sku, id]) => {
+      const a = el('a', 'bare'); a.href = admin(id); a.target = '_blank'; a.rel = 'noopener';
+      a.append(el('div', 'pic none', 'אין תמונה'), el('span', '', t), el('small', '', sku)); return a;
+    }));
+    return [el('h3', '', kindName), grid];
+  }));
+}
+const alike = (i, p) => cat.p[i].f.some(f => p.f.includes(f)) ? 1 : 0;   // same finish first
+const admin = id => `https://admin.shopify.com/store/danon-home/products/${id}`;
+function card(p, v) {
+  const b = el('button'); b.type = 'button';
+  b.append(pic(p), el('span', '', cat.p[p].t), el('small', '', cat.p[p].v[v?.[0] ?? 0]?.[0] || ''));
+  b.onclick = () => { $('check').hidden = true; render({ p, v }, 'chosen'); $('hit').scrollIntoView({ block: 'start' }); };
+  return b;
 }
 
 // ---------- text lookup ----------
