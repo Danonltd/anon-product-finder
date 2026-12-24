@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>זיהוי מוצר מצילום</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>זיהוי מוצר מצילום</h1>
+  <p id="status" role="status">טוען את הקטלוג…</p>
+  <div id="bar" hidden><i></i></div>
+</header>
+<form id="gate" hidden>
+  <label for="pass">סיסמת הצוות</label>
+  <input id="pass" type="text" dir="ltr" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+  <button class="btn main" id="enter">כניסה</button>
+  <p id="wrong" role="alert"></p>
+</form>
+<main id="app">
+  <section id="shoot">
+    <div id="stage" class="empty">
+      <canvas id="photo" hidden></canvas>
+      <div id="ring" hidden></div>
+      <svg id="art" viewBox="0 0 320 240" aria-hidden="true">
+        <path d="M70 20C80 130 120 165 160 168S240 130 250 20" fill="none" stroke="var(--gold)" stroke-width="5" stroke-dasharray="1 8" stroke-linecap="round"/>
+        <path d="M160 168l26 24-26 34-26-34z" fill="var(--gold)"/><path d="M160 168l10 24-10 34-10-34z" fill="var(--glint)"/><path d="M134 192h52" stroke="var(--field)" stroke-width="2"/>
+      </svg>
+    </div>
+    <p id="hint">צלמו פריט אחד מקרוב, על רקע חלק ובאור טוב.</p>
+    <div class="acts">
+      <label class="btn main" for="cam">צילום מוצר</label>
+      <input id="cam" type="file" accept="image/*" capture="environment">
+      <label class="btn" for="gal">בחירת תמונה</label>
+      <input id="gal" type="file" accept="image/*">
+    </div>
+    <div id="kinds" class="chips" role="group" aria-label="סוג המוצר"></div>
+    <div id="fins" class="chips" role="group" aria-label="ציפוי"></div>
+  </section>
+  <section id="out" aria-live="polite">
+    <article id="hit" hidden></article>
+    <p id="check" hidden></p>
+    <div id="more" hidden><h2>לא זה? בחרו מהדומים</h2><div id="grid"></div></div>
+    <form id="find"><label for="q">חיפוש לפי שם או SKU</label><input id="q" type="search" autocomplete="off" placeholder="לדוגמה EI61040G1"></form>
+    <p id="note"></p>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
